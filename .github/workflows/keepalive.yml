@@ -1,0 +1,36 @@
+# Keeps the Supabase project awake.
+#
+# A free Supabase project pauses after a week with no requests, which would take
+# the centre's program down in a long holiday. This asks the database one small
+# question every day, which counts as activity, so it never goes quiet.
+#
+# If this job ever fails, GitHub emails the repository owner and the run shows
+# red in the Actions tab. A failed run for a few days does not break anything;
+# a week of failures would let the project pause, and the fix is one button in
+# the Supabase dashboard (Restore project), which the agent does, not the user.
+
+name: keepalive
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the database for one row
+        run: |
+          set -e
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "apikey: sb_publishable_K2C1KgQdBb9ivqWTgMkzRw_TBgyMJQA" \
+            -H "Authorization: Bearer sb_publishable_K2C1KgQdBb9ivqWTgMkzRw_TBgyMJQA" \
+            "https://ovjesflprpmltckrsifv.supabase.co/rest/v1/students?select=code&limit=1")
+          echo "status $code"
+          # 200 with rows, or 200 with an empty list, are both fine.
+          # 401/404 mean the request reached the database too.
+          case "$code" in
+            200|206|401|403|404) exit 0 ;;
+            *) echo "unexpected status $code"; exit 1 ;;
+          esac
